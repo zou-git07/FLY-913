@@ -24,6 +24,9 @@ MAKE_MODULE(NaoProvider);
 #ifdef TARGET_ROBOT
 
 #include <sys/fcntl.h>
+#include <chrono>
+#include <ctime>
+#include <limits>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -344,14 +347,45 @@ void NaoProvider::update(SystemSensorData& theSystemSensorData)
   theSystemSensorData.batteryCharging = (static_cast<short>(MsgPack::readFloat(batteryCharging)) & 0x80) != 0;
 }
 
+struct PaceMonotonicStamp
+{
+  unsigned sec = 0;
+  unsigned nsec = 0;
+  double us = 0.;
+};
+
+static PaceMonotonicStamp paceClockMonotonic()
+{
+  timespec ts{};
+  if(clock_gettime(CLOCK_MONOTONIC, &ts) == 0)
+  {
+    const unsigned sec = static_cast<unsigned>(ts.tv_sec);
+    const unsigned nsec = static_cast<unsigned>(ts.tv_nsec);
+    return {sec, nsec, static_cast<double>(ts.tv_sec) * 1e6 + static_cast<double>(ts.tv_nsec) * 1e-3};
+  }
+  using namespace std::chrono;
+  const auto ns = duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
+  const unsigned sec = static_cast<unsigned>(ns / 1000000000LL);
+  const unsigned nsec = static_cast<unsigned>(ns % 1000000000LL);
+  return {sec, nsec, static_cast<double>(ns) * 1e-3};
+}
+
 void NaoProvider::receivePacket()
 {
   // Read maximum size for first packet, but the smaller size for all further packets.
   const long bytesRead = recv(socket, reinterpret_cast<char*>(receivedPacket), sizeof(receivedPacket), 0);
-  if(bytesRead < 0)
+  if(bytesRead <= 0)
     OUTPUT_ERROR("Could not receive packet from NAO");
   else
   {
+    if(Global::getSettings().scenario == "NaoRL")
+    {
+      const auto stamp = paceClockMonotonic();
+      sensorReceiveSec = stamp.sec;
+      sensorReceiveNsec = stamp.nsec;
+      sensorReceiveUs = static_cast<unsigned long long>(stamp.us);
+      ++sensorSequence;
+    }
     timeWhenPacketReceived = std::max(Time::getCurrentSystemTime(), timeWhenPacketReceived + 1);
 
     // Initialize tables if they have not been so far
@@ -485,7 +519,44 @@ void NaoProvider::sendPacket()
                         : state == LEDRequest::half ? 0.5f : 0.0f, leds[led]);
   }
 
-  VERIFY(send(socket, reinterpret_cast<char*>(packetToSend), packetToSendSize, 0) == static_cast<ssize_t>(packetToSendSize));
+  auto& blackboard = Blackboard::getInstance();
+  auto* paceExchange = blackboard.exists("PaceLoLAExchange") ?
+                       &static_cast<PaceLoLAExchange&>(blackboard["PaceLoLAExchange"]) : nullptr;
+  const auto sendBegin = paceExchange ? paceClockMonotonic() : PaceMonotonicStamp{};
+  const auto sent = send(socket, reinterpret_cast<char*>(packetToSend), packetToSendSize, 0);
+  if(paceExchange)
+  {
+    const auto sendEnd = paceClockMonotonic();
+    auto& exchange = *paceExchange;
+    ++commandSequence;
+    exchange.sendEndUs = sendEnd.us;
+    exchange.sendBeginUs = sendBegin.us;
+    exchange.receiveUs = static_cast<double>(sensorReceiveSec) * 1e6 + static_cast<double>(sensorReceiveNsec) * 1e-3;
+    exchange.receiveSec = sensorReceiveSec;
+    exchange.receiveNsec = sensorReceiveNsec;
+    exchange.sendBeginSec = sendBegin.sec;
+    exchange.sendBeginNsec = sendBegin.nsec;
+    exchange.sendEndSec = sendEnd.sec;
+    exchange.sendEndNsec = sendEnd.nsec;
+    exchange.sensorSequence = sensorSequence;
+    exchange.commandSequence = commandSequence;
+    exchange.motionFrameTime = theFrameInfo.time;
+    exchange.completeSend = sent == static_cast<ssize_t>(packetToSendSize);
+    exchange.freshFeedback = sensorSequence != lastSentSensorSequence;
+    lastSentSensorSequence = sensorSequence;
+    exchange.rawPosition.fill(std::numeric_limits<float>::quiet_NaN());
+    exchange.rawTarget.fill(std::numeric_limits<float>::quiet_NaN());
+    exchange.normalizedStiffness.fill(std::numeric_limits<float>::quiet_NaN());
+    exchange.jointStatusAvailable = true;
+    for(const auto joint : jointMappings)
+    {
+      exchange.jointStatusAvailable &= jointStatuses[joint] != nullptr;
+      exchange.rawPosition[joint] = MsgPack::readFloat(jointAngles[joint]);
+      exchange.rawTarget[joint] = MsgPack::readFloat(jointRequests[joint]);
+      exchange.normalizedStiffness[joint] = MsgPack::readFloat(jointStiffnesses[joint]);
+    }
+  }
+  VERIFY(sent == static_cast<ssize_t>(packetToSendSize));
 }
 
 void NaoProvider::waitForFrameData()

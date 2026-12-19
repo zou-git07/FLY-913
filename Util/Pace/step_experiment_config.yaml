@@ -1,0 +1,96 @@
+# NAO V6 11-Leg-Joint Step Response Experiment Configuration
+# Single source of truth for both host controller (Util/Pace/step_control.py)
+# and robot config (Config/Scenarios/NaoRL/paceStep.cfg via `sync_config`).
+
+experiment:
+  name: nao_step_response
+  robot_name: fly16
+  robot_ip: 10.0.70.16
+  scenario: NaoRL
+  nominal_period_ms: 12
+  # Matches the Chirp formal experiments (stiffness = 100%, LoLA 1.0).
+  leg_stiffness_percent: 100
+  arm_outward_rad: 0.30
+  arm_transition_seconds: 8.0
+  leg_transition_seconds: 8.0
+  # >= 2.0 s baseline hold at fixed q0 before formal steps (200 * 12 ms = 2.40 s).
+  baseline_frames: 200
+  # Exact hold duration per step target (84 * 12 ms = 1008 ms).
+  hold_frames: 84
+  post_hold_frames: 84
+  repeats_per_amplitude: 5
+
+# Fixed reference posture q0 in B-Human joint-request coordinates (radians).
+# Identical to the formal Chirp experiment center posture; never re-centered from encoders.
+initial_pose_rad:
+  LHipYawPitch: 0.0
+  LHipRoll: 0.31
+  LHipPitch: -0.40
+  LKneePitch: 0.80
+  LAnklePitch: -0.40
+  LAnkleRoll: 0.0
+  RHipRoll: -0.31
+  RHipPitch: -0.40
+  RKneePitch: 0.80
+  RAnklePitch: -0.40
+  RAnkleRoll: 0.0
+
+# Non-leg default stiffnesses (Config/Robots/Default/stiffnessSettings.cfg, unchanged).
+non_leg_default_stiffness_percent:
+  HeadYaw: 70
+  HeadPitch: 70
+  LShoulderPitch: 10
+  LShoulderRoll: 20
+  LElbowYaw: 10
+  LElbowRoll: 10
+  LWristYaw: 60
+  LHand: 0
+  RShoulderPitch: 10
+  RShoulderRoll: 20
+  RElbowYaw: 10
+  RElbowRoll: 10
+  RWristYaw: 60
+  RHand: 0
+
+# Execution order and per-joint step amplitudes (relative to q0, in degrees).
+# LHipYawPitch is the single physical coupled actuator (LoLA index 7; RHipYawPitch is mirrored).
+joints:
+  - name: LHipYawPitch
+    amplitudes_deg: [1.0, 1.5, 2.0]
+  - name: LHipRoll
+    amplitudes_deg: [1.0, 1.5, 2.0]
+  - name: RHipRoll
+    amplitudes_deg: [1.0, 1.5, 2.0]
+  - name: LHipPitch
+    amplitudes_deg: [1.0, 2.0, 3.0]
+  - name: RHipPitch
+    amplitudes_deg: [1.0, 2.0, 3.0]
+  - name: LKneePitch
+    amplitudes_deg: [1.0, 2.0, 3.0]
+  - name: RKneePitch
+    amplitudes_deg: [1.0, 2.0, 3.0]
+  - name: LAnklePitch
+    amplitudes_deg: [1.0, 2.0, 3.0]
+  - name: RAnklePitch
+    amplitudes_deg: [1.0, 2.0, 3.0]
+  - name: LAnkleRoll
+    amplitudes_deg: [1.0, 1.5, 2.0]
+  - name: RAnkleRoll
+    amplitudes_deg: [1.0, 1.5, 2.0]
+
+# Safety thresholds: operator disabled current, relative-tilt, and gyro aborts (0 = disabled);
+# temperature (60 C), joint status, limits, FSR, abs tilt (7 deg), tracking error, watchdog (750 ms),
+# and NAO V6 LoLA hardware protections remain active.
+safety:
+  watchdog_timeout_ms: 750
+  max_frame_gap_ms: 50
+  limit_margin_deg: 1.0
+  enable_sensor_checks: true
+  max_temperature_c: 60
+  max_current_ma: 0
+  max_fsr_kg: 0.15
+  max_abs_tilt_deg: 7.0
+  max_rel_tilt_deg: 0.0
+  max_gyro_rad_s: 0.0
+  max_tracking_error_deg: 2.0
+  tracking_grace_frames: 25

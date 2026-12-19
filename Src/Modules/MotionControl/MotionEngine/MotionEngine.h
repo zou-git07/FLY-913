@@ -27,6 +27,9 @@
 #include "Representations/Infrastructure/GameState.h"
 #include "Representations/Infrastructure/JointAngles.h"
 #include "Representations/Infrastructure/JointRequest.h"
+#include "Representations/Infrastructure/PaceMotionFrame.h"
+#include "Tools/Motion/PaceStep.h"
+#include "Tools/Motion/PaceSweep.h"
 #include "Representations/Infrastructure/StiffnessData.h"
 #include "Representations/MotionControl/ArmKeyFrameGenerator.h"
 #include "Representations/MotionControl/ArmMotionInfo.h"
@@ -112,6 +115,7 @@ MODULE(MotionEngine,
   PROVIDES(ArmMotionInfo),
   PROVIDES(HeadMotionInfo),
   PROVIDES(MotionInfo),
+  PROVIDES(PaceMotionFrame),
   PROVIDES(OdometryData),
   LOADS_PARAMETERS(
   {,
@@ -131,6 +135,33 @@ public:
   MotionEngine();
 
 private:
+  PaceMotionFrame paceFrame;
+  JointRequest paceInitial;
+  unsigned paceStart = 0;
+  unsigned paceStableSince = 0;
+  unsigned paceReady = 0;
+  int paceJoint = -1;
+  float paceEndHz = 2.f;
+#ifdef TARGET_ROBOT
+  unsigned paceLastFrame = 0;
+  unsigned paceLease = 0;
+  size_t pacePhysicalIndex = 0;
+  Angle paceJointCenter = 0_deg;
+  Angle paceReferenceRoll = 0_deg;
+  Angle paceReferencePitch = 0_deg;
+  PaceStep::Controller paceStep;
+  bool paceStepConfigLoaded = false;
+  bool paceStepConfigAttempted = false;
+  int paceStepCmdJoint = 3; // Default LKneePitch
+  int paceStepCmdAmpIdx = 0;
+  unsigned paceStepCmdRepeats = 1;
+  bool paceStepCmdAutoRecover = true;
+  bool updatePhysicalStep(JointRequest& output, const JointRequest& previous, bool standAllowed);
+  bool updatePhysicalPace(JointRequest& output, const JointRequest& previous, bool standAllowed);
+#endif
+  bool updatePace(JointRequest& output, const JointRequest& previous, bool standAllowed);
+  void update(PaceMotionFrame& frame) { frame = paceFrame; }
+
   /**
    * This method is called when the representation provided needs to be updated.
    * @param jointRequest The representation updated.

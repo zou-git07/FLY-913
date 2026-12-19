@@ -9,6 +9,9 @@
 #include "BHLoggingController.h"
 #include "Representations/Infrastructure/GameState.h"
 #include "Framework/Blackboard.h"
+#include "Framework/Settings.h"
+#include "Streaming/Global.h"
+#include <cstdlib>
 #include "Platform/Time.h"
 #include "Streaming/InStreams.h"
 
@@ -32,6 +35,11 @@ BHLoggingController::~BHLoggingController()
 
 bool BHLoggingController::shouldLog(bool wasLogging) const
 {
+  // Explicit bench sessions need the initial-state baseline as well.
+  static const bool paceLogging = std::getenv("BH_NAORL_PACE_LOG") != nullptr;
+  if(paceLogging && Global::getSettings().scenario == "NaoRL")
+    return true;
+
   // We want to log in most states, but there are exceptions:
   // - The INITIAL state is excluded.
   // - The FINISHED state is excluded, except for the first 10s if we have been logging before.

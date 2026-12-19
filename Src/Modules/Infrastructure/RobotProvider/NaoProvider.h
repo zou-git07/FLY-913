@@ -12,6 +12,7 @@
 #include "Representations/Infrastructure/FrameInfo.h"
 #include "Representations/Infrastructure/JointRequest.h"
 #include "Representations/Infrastructure/LEDRequest.h"
+#include "Representations/Infrastructure/PaceLoLAExchange.h"
 #include "Representations/Infrastructure/SensorData/FsrSensorData.h"
 #include "Representations/Infrastructure/SensorData/JointSensorData.h"
 #include "Representations/Infrastructure/SensorData/KeyStates.h"
@@ -30,6 +31,7 @@ MODULE(NaoProvider,
   PROVIDES(FsrSensorData),
   PROVIDES(JointSensorData),
   PROVIDES(KeyStates),
+  PROVIDES(PaceLoLAExchange),
   PROVIDES(RawInertialSensorData),
   PROVIDES(SystemSensorData),
   DEFINES_PARAMETERS(
@@ -59,6 +61,15 @@ class NaoProvider : public NaoProviderBase
   static const LEDRequest::LED skullMappings[LEDRequest::footLeftRed - LEDRequest::headRearLeft0]; /**< Mappings from LoLA's LED indices to B-Human's LED indices. */
   static const LEDRequest::LED leftFootMappings[LEDRequest::footRightRed - LEDRequest::footLeftRed]; /**< Mappings from LoLA's LED indices to B-Human's LED indices. */
   static const LEDRequest::LED rightFootMappings[LEDRequest::numOfLEDs - LEDRequest::footRightRed]; /**< Mappings from LoLA's LED indices to B-Human's LED indices. */
+
+
+  unsigned sensorSequence = 0;
+  unsigned commandSequence = 0;
+  unsigned lastSentSensorSequence = 0;
+  unsigned long long sensorReceiveUs = 0;
+  unsigned sensorReceiveSec = 0;
+  unsigned sensorReceiveNsec = 0;
+  void update(PaceLoLAExchange&) override {}
 
   int socket; /**< Socket to connect to LoLA. */
   unsigned char receivedPacket[896]; /**< The last packet received from LoLA. */
@@ -172,6 +183,7 @@ public:
 class NaoProvider : public NaoProviderBase
 {
   void update(FrameInfo&) {}
+  void update(PaceLoLAExchange&) override {}
   void update(FsrSensorData&) {}
   void update(RawInertialSensorData&) {}
   void update(JointSensorData& theJointSensorData) {static_cast<JointAngles&>(theJointSensorData) = theJointRequest;}
